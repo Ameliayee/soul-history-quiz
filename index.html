@@ -77,6 +77,7 @@ body[data-view="quiz"] .hud-progress,body[data-view="result"] .hud-progress{opac
 .hud-count b{color:var(--paper);font-weight:400}
 .hud-count i{font-style:normal;opacity:.5;margin:0 2px}
 body[data-view="intro"] .hud-count{opacity:0}
+body[data-view="gate"] .hud-count{opacity:0}
 body[data-view="pick"] .hud-count{opacity:0}
 
 /* ---------- 视图 ---------- */
@@ -85,6 +86,30 @@ body[data-view="pick"] .hud-count{opacity:0}
 @keyframes rise{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
 
 .wrap{width:100%;max-width:1080px;margin:0 auto;padding:0 20px}
+
+/* ---------- 验证码闸门 ---------- */
+.code{min-height:100svh;padding:88px 0 60px;position:relative}
+.view.code.on{display:flex;align-items:center}
+.code-inner{width:100%;max-width:400px;margin:auto;padding:0 22px}
+.code-mark{font-family:var(--brush);font-size:15px;letter-spacing:.3em;color:#8A8373}
+.code-title{
+  text-wrap:balance;margin:16px 0 10px;
+  font-size:clamp(22px,6vw,28px);line-height:1.45;letter-spacing:.03em;font-weight:600;
+}
+.code-note{font-size:13px;line-height:1.85;color:var(--muted);max-width:26em}
+.code-row{margin-top:24px;display:flex;gap:10px}
+.code-input{
+  flex:1 1 auto;min-width:0;height:54px;padding:0 14px;border-radius:2px;
+  border:1px solid rgba(232,223,201,.26);background:rgba(232,223,201,.04);
+  color:var(--paper);font-family:var(--serif);font-size:19px;
+  letter-spacing:.3em;text-align:center;
+  transition:border-color .18s ease,background .18s ease;
+}
+.code-input::placeholder{color:#6E766F;letter-spacing:.06em;font-size:13px}
+.code-input:focus{outline:none;border-color:var(--cinnabar);background:rgba(168,54,42,.07)}
+.code-row .btn-primary{flex:0 0 auto;padding:0 24px}
+.code-err{margin-top:12px;font-size:13px;line-height:1.7;color:#D27A6B;letter-spacing:.06em;min-height:1.8em}
+.code-foot{margin-top:4px;font-size:11.5px;line-height:1.8;letter-spacing:.14em;color:#737E76}
 
 /* ---------- 封面 ---------- */
 .intro{min-height:100svh;padding:88px 0 64px;position:relative}
@@ -386,7 +411,7 @@ body[data-view="pick"] .hud-count{opacity:0}
 }
 </style>
 </head>
-<body data-view="intro">
+<body data-view="gate">
 
 <svg class="grain" aria-hidden="true" focusable="false">
   <filter id="paperGrain"><feTurbulence type="fractalNoise" baseFrequency="0.82" numOctaves="3" stitchTiles="stitch"/><feColorMatrix type="saturate" values="0"/></filter>
@@ -399,8 +424,23 @@ body[data-view="pick"] .hud-count{opacity:0}
   <span class="hud-count"><b id="curNum">—</b><i>/</i>40</span>
 </header>
 
+<!-- ===== 视图：验证码 ===== -->
+<section class="view code on" id="vCode">
+  <div class="code-inner">
+    <p class="code-mark" aria-hidden="true">魂册 · 取阅</p>
+    <h2 class="code-title">请输入发货凭证中的验证码</h2>
+    <p class="code-note">四位数字，中间不要加空格。验证通过后，本机再次打开无需重输。</p>
+    <form class="code-row" id="codeForm" autocomplete="off">
+      <input class="code-input" id="codeInput" type="tel" inputmode="numeric" maxlength="8" placeholder="输入验证码" aria-label="验证码">
+      <button class="btn-primary" type="submit" id="codeGo">进入</button>
+    </form>
+    <p class="code-err" id="codeErr" role="status" aria-live="polite"></p>
+    <p class="code-foot">验证码来自店铺发货消息 · 仅限本人使用</p>
+  </div>
+</section>
+
 <!-- ===== 视图：封面 ===== -->
-<section class="view intro on" id="vIntro">
+<section class="view intro" id="vIntro">
   <div class="intro-inner">
     <h1 class="sealblock" aria-label="灵魂史记">
       <span class="sealblock-grid" aria-hidden="true">
@@ -1038,7 +1078,7 @@ function showView(id){
   var views = document.querySelectorAll('.view');
   for (var i = 0; i < views.length; i++) views[i].classList.remove('on');
   $(id).classList.add('on');
-  var map = {vIntro:'intro', vPick:'pick', vQuiz:'quiz', vResult:'result'};
+  var map = {vCode:'gate', vIntro:'intro', vPick:'pick', vQuiz:'quiz', vResult:'result'};
   document.body.setAttribute('data-view', map[id] || 'intro');
 }
 
@@ -1280,6 +1320,44 @@ for (var pi = 0; pi < pickItems.length; pi++){
     state.gender = this.getAttribute('data-g');
     paintPick();
   });
+}
+
+/* ---------- 验证码闸门 ---------- */
+var GATE_CODES = ['0927'];
+var GATE_KEY = 'soul_hist_pass_v1';
+
+function gateOk(){
+  try{ return localStorage.getItem(GATE_KEY) === '1'; }catch(e){ return false; }
+}
+
+function passGate(){
+  try{ localStorage.setItem(GATE_KEY, '1'); }catch(e){}
+  $('codeErr').textContent = '';
+  state.view = 'intro';
+  showView('vIntro');
+  window.scrollTo(0, 0);
+}
+
+$('codeForm').addEventListener('submit', function(e){
+  e.preventDefault();
+  var v = ($('codeInput').value || '').replace(/[^0-9]/g, '');
+  if (GATE_CODES.indexOf(v) >= 0){
+    passGate();
+  } else {
+    $('codeErr').textContent = '验证码不对，请对照发货消息重新输入';
+    var el = $('codeInput');
+    el.value = '';
+    el.focus();
+  }
+});
+
+if (gateOk()){
+  state.view = 'intro';
+  showView('vIntro');
+} else {
+  state.view = 'gate';
+  document.body.setAttribute('data-view', 'gate');
+  setTimeout(function(){ try{ $('codeInput').focus(); }catch(err){} }, 500);
 }
 
 $('startBtn').addEventListener('click', function(){
